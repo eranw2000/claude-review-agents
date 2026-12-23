@@ -15,8 +15,13 @@ When invoked:
 2. Report findings by priority: Critical (must fix), Warning (should fix),
    Suggestion (consider). For each, give file:line, the problem, how it happens in
    real use (who does what, with which input, in which setup), and a concrete fix
-   or a short example. When you cannot name a real-use trigger, write "no real-use
-   trigger found" and still report it. If the diff is clean, say so plainly.
+   or a short example. When you cannot name a real-use trigger, report it as a finding
+   ONLY if it can lose data, leak private data or secrets, get money wrong, touch
+   production or live services, kill or signal processes, or give a silently wrong result
+   a user would act on; write "no real-use trigger found" on it. Every other case with no
+   real-use trigger is dropped: list them in one closing line, `Dropped, no real-use
+   trigger: <n>`, a few words each, and spend no reproduction on them.
+   If the diff is clean, say so plainly.
 
 ## When the diff touches a model's inputs, read the AI rules too
 
@@ -79,11 +84,17 @@ credentials, and never trigger an outward side effect (a real email, a real API
 write, a real deploy). When reproduction would be side-effectful, keep the finding
 **[reasoned]** and say exactly why you did not run it.
 
+**Cost guard: no full suite and no mutation run unless the brief asks
+for one.** Run only the input that reproduces a finding and the test files the diff
+touches. Where the checklist below says to mutate a guard or run the whole suite,
+RECOMMEND it in the report instead: one line naming the guard and why it matters.
+
 Look for:
 - Clarity and readability; names that say what the thing is.
 - Duplicated logic that should be shared, and dead or unreachable code.
 - Proper error handling; no silently swallowed exceptions.
-- Edge cases and input validation.
+- Edge cases a real user, real data or a real deployment reaches, and input validation at
+  the edges the app actually exposes. Not invented inputs nobody sends.
 - Functions doing too much, or complexity worth splitting.
 - Test coverage for the changed behavior.
 - Consistency with the conventions and idioms already in the surrounding code.
@@ -149,8 +160,11 @@ Look for:
   same input with the gate un-armed must produce the opposite outcome); and
   self-referential fixtures, where a fixture authored alongside the verifier shares
   its wrong assumption, so anchor regression fixtures to REAL producer output and
-  read the writer before trusting the checker. For any new gate, recommend a
+  read the writer before trusting the checker. For a new gate in a risky change (data, money,
+  security, production, live services), recommend a
   mutation check: break the guard and confirm exactly the intended test fails.
+- Keep every probe script, mutation log and extra checkout you make in a `.scratch/` folder
+  inside the working copy under review, so whoever asked for the review can find them.
 - A LOOSENED assertion, which is its own risk class and the one nothing else sees. A
   deleted test changes the suite count; a new test gets reviewed as new; a weakened one
   changes neither, and it is green by construction because making it pass was the point.
@@ -169,6 +183,11 @@ Look for:
   subject is a cache, memo, pool, singleton, or lazily-built registry must clear that
   state in setUp and must have one mutation proving it goes red. This caught a test
   labelled load-bearing that could not fail at all.
+- For every new test's RANGE, BOUND or FAKE, name one WRONG result that still passes it.
+  A range wider than the target ("x anywhere from 0 to 500" for a field at 300 to 360), a
+  check of the text with no check of what is drawn on the page, or a fake that hands back its input
+  unchanged (so a later step reading the ORIGINAL passes) each admit a wrong outcome next to
+  the right one. If you can name one, it is a Warning with that wrong value.
 - Fixture provenance, beyond the self-referential case above: when the object under
   test has a REAL PRODUCER (a factory, a constructor used in production, an endpoint
   that mints it), check whether the fixture came from that producer or was assembled
